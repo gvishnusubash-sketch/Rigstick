@@ -32,12 +32,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb ffmpeg
-          npx playwright install-deps chromium
       - name: Install app dependencies
         run: |
           npm ci
           python -m pip install --upgrade pip
           python -m pip install -r backend/requirements-fast.txt
+          npx playwright install-deps chromium
           mkdir -p build/video-encoder
           ln -sf "$(command -v ffmpeg)" build/video-encoder/ffmpeg
       - name: Render through RigStick native animation engine
