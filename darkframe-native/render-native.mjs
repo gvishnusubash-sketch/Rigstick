@@ -62,6 +62,7 @@ try {
   }
 
   console.log('RigStick native editor connected. Creating the DARKFRAME scene…');
+  console.log('Renderer build: native RigStick MCP path, not the legacy Canvas prototype.');
   await call('rigstick_scene', {
     width: 1920, height: 1080, fps: 30, frames: 240,
     background: '#080d18'
