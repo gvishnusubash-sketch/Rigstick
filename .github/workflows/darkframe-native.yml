@@ -1,0 +1,52 @@
+name: DARKFRAME Native RigStick Render
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - darkframe/ep01-prototype
+    paths:
+      - "darkframe-native/**"
+      - ".github/workflows/darkframe-native.yml"
+permissions:
+  contents: read
+concurrency:
+  group: darkframe-native-render
+  cancel-in-progress: true
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb ffmpeg
+          npx playwright install-deps chromium
+      - name: Install app dependencies
+        run: |
+          npm ci
+          python -m pip install --upgrade pip
+          python -m pip install -r backend/requirements-fast.txt
+          mkdir -p build/video-encoder
+          ln -sf "$(command -v ffmpeg)" build/video-encoder/ffmpeg
+      - name: Render through RigStick native animation engine
+        run: node darkframe-native/render-native.mjs
+      - name: Upload native MP4
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: DARKFRAME_EP01_NATIVE_MP4
+          path: DARKFRAME_EP01_Native.mp4
+          if-no-files-found: warn
+          retention-days: 30
