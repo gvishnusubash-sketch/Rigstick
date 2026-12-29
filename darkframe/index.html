@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DARKFRAME — First Contact</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,system-ui,Segoe UI,sans-serif}*{box-sizing:border-box}
+body{margin:0;background:#080b12;color:#eaf0ff;min-height:100vh;display:grid;place-items:center;padding:18px}
+main{width:min(100%,1000px)}header{display:flex;justify-content:space-between;align-items:end;gap:12px;margin:0 0 12px}
+h1{font-size:clamp(20px,4vw,32px);letter-spacing:.18em;margin:0}small{color:#8290aa;letter-spacing:.12em}
+.stage{position:relative;background:#05070d;border:1px solid #263149;border-radius:12px;overflow:hidden;box-shadow:0 24px 80px #0009}
+canvas{display:block;width:100%;height:auto;aspect-ratio:16/9}
+.hud{position:absolute;inset:0;pointer-events:none;padding:14px;display:flex;justify-content:space-between;align-items:start;color:#d9e5ff;font-size:11px;letter-spacing:.16em;text-shadow:0 2px 8px #000}
+.controls{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px;align-items:center}
+button{border:1px solid #35445f;background:#131c2c;color:#f2f6ff;padding:11px 16px;border-radius:8px;font-weight:700}
+button.primary{background:#dce9ff;color:#07101d;border-color:#dce9ff}button:disabled{opacity:.45}
+#status{color:#93a6c7;font-size:12px;margin-left:auto}
+.note{color:#8290aa;font-size:12px;line-height:1.5;margin-top:10px}
+</style></head>
+<body><main>
+<header><div><small>ANIMATION TEST / 001</small><h1>DARKFRAME</h1></div><small>FIRST CONTACT · 08 SEC</small></header>
+<div class="stage"><canvas id="c" width="1280" height="720"></canvas><div class="hud"><span>DF–001</span><span id="clock">00:00 / 00:08</span></div></div>
+<div class="controls"><button class="primary" id="play">▶ PLAY</button><button id="restart">↺ RESTART</button><button id="record">● RECORD WEBM</button><button id="stop" disabled>■ STOP & SAVE</button><span id="status">Ready · 60 FPS animation timeline</span></div>
+<p class="note">Prototype render. Recording uses your browser's canvas capture; supported browsers save a WebM video. Keep this page open while recording.</p>
+</main>
+<script>
+const canvas=document.querySelector('#c'),ctx=canvas.getContext('2d');
+const W=1280,H=720,D=8,FPS=60,playBtn=document.querySelector('#play'),statusEl=document.querySelector('#status'),clock=document.querySelector('#clock');
+let playing=false,started=0,offset=0,raf=0,recorder=null,chunks=[];
+const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),smooth=v=>{v=clamp(v);return v*v*(3-2*v)},mix=(a,b,t)=>a+(b-a)*t;
+function phase(t,a,b){return smooth((t-a)/(b-a))}
+function burst(x,y,t,life=1,n=24,color='#bdeaff'){for(let i=0;i<n;i++){let ang=i*2.399,sp=45+(i%7)*19,age=(t*1.7+i*.013)%life;if(age>life)continue;let d=sp*age;ctx.globalAlpha=(1-age/life)*.9;ctx.fillStyle=color;ctx.beginPath();ctx.arc(x+Math.cos(ang)*d,y+Math.sin(ang)*d,2.5*(1-age/life),0,Math.PI*2);ctx.fill()}ctx.globalAlpha=1}
+function line(x1,y1,x2,y2,w,color){ctx.strokeStyle=color;ctx.lineWidth=w;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke()}
+function fighter(x,y,t,color,side,action=0,glow=0,scale=1){
+ ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);
+ const bob=Math.sin(t*9+side)*4,lean=action===1?side*20:action===2?-side*24:0;
+ const headY=-150+bob,torsoY=-105+bob;
+ if(glow>0){ctx.shadowBlur=35*glow;ctx.shadowColor=color;ctx.strokeStyle=color;ctx.globalAlpha=.2*glow;ctx.lineWidth=24;ctx.beginPath();ctx.ellipse(0,-80,55+glow*18,100+glow*15,0,0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1;ctx.shadowBlur=0}
+ const joint=(x,y)=>({x,y});
+ const hip=joint(lean*.25,torsoY+62),neck=joint(lean*.45,torsoY-20);
+ const swing=Math.sin(t*7+side)*.28;
+ let armA=action===1?-.9:action===2?1.2:swing,armB=action===1?-.1:action===2?-.5:-swing;
+ let legA=action===1?-.8:action===2?.8:Math.sin(t*8+side)*.45,legB=action===1?.5:action===2?-.8:-Math.sin(t*8+side)*.45;
+ const limb=(sx,sy,len,ang)=>joint(sx+Math.cos(ang)*len,sy+Math.sin(ang)*len);
+ const shoulderL=joint(neck.x-23,neck.y+12),shoulderR=joint(neck.x+23,neck.y+12);
+ const elbowL=limb(shoulderL.x,shoulderL.y,43,Math.PI/2+armA),handL=limb(elbowL.x,elbowL.y,39,Math.PI/2+armA*.7);
+ const elbowR=limb(shoulderR.x,shoulderR.y,43,Math.PI/2+armB),handR=limb(elbowR.x,elbowR.y,39,Math.PI/2+armB*.7);
+ const kneeL=limb(hip.x-10,hip.y,48,Math.PI/2+legA),footL=limb(kneeL.x,kneeL.y,45,Math.PI/2+legA*.5);
+ const kneeR=limb(hip.x+10,hip.y,48,Math.PI/2+legB),footR=limb(kneeR.x,kneeR.y,45,Math.PI/2+legB*.5);
+ ctx.shadowColor=color;ctx.shadowBlur=glow*12;ctx.strokeStyle=color;ctx.lineWidth=9;ctx.lineJoin='round';
+ line(neck.x,neck.y,hip.x,hip.y,10,color);line(neck.x,neck.y,shoulderL.x,shoulderL.y,8,color);line(shoulderL.x,shoulderL.y,elbowL.x,elbowL.y,8,color);line(elbowL.x,elbowL.y,handL.x,handL.y,7,color);
+ line(neck.x,neck.y,shoulderR.x,shoulderR.y,8,color);line(shoulderR.x,shoulderR.y,elbowR.x,elbowR.y,8,color);line(elbowR.x,elbowR.y,handR.x,handR.y,7,color);
+ line(hip.x,hip.y,kneeL.x,kneeL.y,9,color);line(kneeL.x,kneeL.y,footL.x,footL.y,8,color);line(hip.x,hip.y,kneeR.x,kneeR.y,9,color);line(kneeR.x,kneeR.y,footR.x,footR.y,8,color);
+ ctx.fillStyle='#070b14';ctx.strokeStyle=color;ctx.lineWidth=7;ctx.beginPath();ctx.arc(neck.x,headY,23,0,Math.PI*2);ctx.fill();ctx.stroke();
+ ctx.restore();
+}
+function draw(t){
+ const ctx0=ctx;ctx0.clearRect(0,0,W,H);
+ let dash=phase(t,2.1,3.1),clash=phase(t,3.05,3.45),counter=phase(t,4.15,5.05),final=phase(t,6.15,7.2);
+ const shake=(t>3.05&&t<3.5)?Math.sin(t*115)*9*(1-clamp(Math.abs(t-3.28)/.22)):0;
+ ctx.save();ctx.translate(shake,0);
+ let g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#101b31');g.addColorStop(.58,'#090e1a');g.addColorStop(1,'#03050a');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ // distant skyline
+ for(let i=0;i<22;i++){let x=i*64-10,h=90+(i*47%170);ctx.fillStyle=i%2?'#101b2c':'#0c1525';ctx.fillRect(x,470-h,48,h);for(let yy=490-h;yy<460;yy+=22)for(let xx=x+9;xx<x+42;xx+=16){ctx.fillStyle=(i+yy+xx)%3?'#243651':'#51627d';ctx.globalAlpha=.24;ctx.fillRect(xx,yy,4,7)}}
+ ctx.globalAlpha=1;ctx.strokeStyle='#23344b';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(0,560);ctx.lineTo(W,560);ctx.stroke();
+ for(let i=0;i<8;i++){ctx.globalAlpha=.08;ctx.fillStyle='#8eb4e8';ctx.fillRect(0,565+i*18,W,1)}ctx.globalAlpha=1;
+ // floor reflections
+ let floor=ctx.createLinearGradient(0,560,0,720);floor.addColorStop(0,'#17243a');floor.addColorStop(1,'#05070d');ctx.fillStyle=floor;ctx.fillRect(0,560,W,160);
+ const approach=phase(t,0,2.1),leftX=mix(310,520,approach)+dash*100-counter*80,rightX=mix(970,760,approach)-dash*100+counter*80;
+ const actionL=t>2.7&&t<4?1:t>4.2&&t<5.4?2:0,actionR=t>2.7&&t<4?2:t>4.2&&t<5.4?1:0;
+ const auraL=clamp((t-5.5)/1.1),auraR=clamp((t-6.0)/1.0);
+ if(t>3.02&&t<3.55){ctx.globalAlpha=.9*(1-clamp(Math.abs(t-3.28)/.27));ctx.fillStyle='#d9f4ff';ctx.beginPath();ctx.arc(640,420,40+clash*140,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;burst(640,420,t,.7,38,'#bdeaff')}
+ if(t>5.4){ctx.globalAlpha=.2;ctx.fillStyle='#9e5cff';ctx.fillRect(0,0,W,H);ctx.globalAlpha=1}
+ fighter(leftX,560,t,'#61d8ff',-1,actionL,auraL);
+ fighter(rightX,560,t,'#bd83ff',1,actionR,auraR);
+ if(t>5.6){burst(leftX,420,t,.8,13,'#61d8ff');burst(rightX,420,t,.8,13,'#bd83ff')}
+ // cinematic streaks on dash
+ if(t>2.1&&t<3.5){ctx.globalAlpha=.35*(1-clamp((t-3.1)/.4));for(let i=0;i<9;i++){ctx.strokeStyle=i%2?'#61d8ff':'#bd83ff';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(150+i*20,280+i*28);ctx.lineTo(420+i*17,280+i*28);ctx.stroke()}ctx.globalAlpha=1}
+ // impact title
+ if(t>6.7){ctx.globalAlpha=phase(t,6.7,7.2);ctx.textAlign='center';ctx.font='900 48px system-ui';ctx.letterSpacing='12px';ctx.fillStyle='#eef6ff';ctx.shadowColor='#7dcfff';ctx.shadowBlur=24;ctx.fillText('FIRST CONTACT',640,150);ctx.shadowBlur=0;ctx.globalAlpha=1}
+ // vignette
+ let v=ctx.createRadialGradient(640,350,220,640,350,760);v.addColorStop(0,'#0000');v.addColorStop(1,'#000b');ctx.fillStyle=v;ctx.fillRect(0,0,W,H);
+ ctx.restore();
+ clock.textContent='00:'+String(Math.floor(t)).padStart(2,'0')+' / 00:08';
+}
+function tick(now){if(!playing)return;let t=offset+(now-started)/1000;if(t>=D){offset=D;playing=false;playBtn.textContent='▶ PLAY';draw(D);return}draw(t);raf=requestAnimationFrame(tick)}
+function play(){if(offset>=D)offset=0;playing=true;started=performance.now();playBtn.textContent='Ⅱ PAUSE';raf=requestAnimationFrame(tick)}
+playBtn.onclick=()=>{if(playing){playing=false;cancelAnimationFrame(raf);offset=Math.min(D,offset+(performance.now()-started)/1000);playBtn.textContent='▶ PLAY'}else play()};
+document.querySelector('#restart').onclick=()=>{playing=false;cancelAnimationFrame(raf);offset=0;playBtn.textContent='▶ PLAY';draw(0)};
+document.querySelector('#record').onclick=()=>{if(!canvas.captureStream||!window.MediaRecorder){statusEl.textContent='Recording is not supported in this browser.';return}playing=false;offset=0;draw(0);const stream=canvas.captureStream(FPS);let mime=MediaRecorder.isTypeSupported('video/webm;codecs=vp9')?'video/webm;codecs=vp9':'video/webm';chunks=[];try{recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:12000000})}catch(e){statusEl.textContent='Could not start recorder: '+e.message;return}recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};recorder.onstop=()=>{const blob=new Blob(chunks,{type:'video/webm'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='DARKFRAME_EP01_First_Contact.webm';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);statusEl.textContent='Saved video · '+(blob.size/1048576).toFixed(1)+' MB';stream.getTracks().forEach(x=>x.stop())};recorder.start();document.querySelector('#record').disabled=true;document.querySelector('#stop').disabled=false;statusEl.textContent='Recording 8-second scene…';play()};
+document.querySelector('#stop').onclick=()=>{if(recorder&&recorder.state!=='inactive')recorder.stop();playing=false;cancelAnimationFrame(raf);document.querySelector('#record').disabled=false;document.querySelector('#stop').disabled=true;playBtn.textContent='▶ PLAY'};
+draw(0);
+</script></body></html>
