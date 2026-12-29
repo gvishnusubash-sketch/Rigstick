@@ -1,4 +1,4 @@
-name: Deploy DARKFRAME prototype
+name: Render DARKFRAME MP4
 on:
   push:
     branches:
@@ -9,26 +9,31 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-  pages: write
-  id-token: write
 concurrency:
-  group: darkframe-pages
+  group: darkframe-mp4
   cancel-in-progress: true
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  render:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Configure Pages
-        uses: actions/configure-pages@v5
-      - name: Upload site
-        uses: actions/upload-pages-artifact@v3
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+      - name: Install Playwright
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Render 60fps frames
+        run: node darkframe/render.mjs
+      - name: Encode MP4
+        run: |
+          ffmpeg -y -framerate 60 -i frames/frame-%04d.png -c:v libx264 -preset medium -crf 17 -pix_fmt yuv420p -movflags +faststart DARKFRAME_EP01_First_Contact.mp4
+      - name: Upload MP4
+        uses: actions/upload-artifact@v4
         with:
-          path: darkframe
-      - name: Deploy
-        id: deployment
-        uses: actions/deploy-pages@v4
+          name: DARKFRAME_EP01_MP4
+          path: DARKFRAME_EP01_First_Contact.mp4
+          retention-days: 30
